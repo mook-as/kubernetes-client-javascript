@@ -1,6 +1,3 @@
-import { STATUS_CODES } from 'node:http';
-import { createInterface } from 'node:readline';
-import fetch from 'node-fetch';
 import { KubeConfig } from './config.js';
 
 export class Watch {
@@ -56,34 +53,31 @@ export class Watch {
         try {
             const response = await fetch(watchURL, requestInit);
 
-            if (requestInit.agent && typeof requestInit.agent === 'object') {
-                for (const socket of Object.values(requestInit.agent.sockets).flat()) {
-                    socket?.setKeepAlive(true, 30000);
-                }
-            }
+            if (response.status === 200 && response.body) {
+                const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+                let lastLine = "";
 
-            if (response.status === 200) {
-                const body = response.body!;
+                while (true) {
+                    const { value, done } = await reader.read();
+                    let match: RegExpExecArray | null;
 
-                body.on('error', doneCallOnce);
-                body.on('close', () => doneCallOnce(null));
-                body.on('finish', () => doneCallOnce(null));
-
-                const lines = createInterface(body);
-                lines.on('error', doneCallOnce);
-                lines.on('close', () => doneCallOnce(null));
-                lines.on('finish', () => doneCallOnce(null));
-                lines.on('line', (line) => {
-                    try {
-                        const data = JSON.parse(line.toString());
-                        callback(data.type, data.object, data);
-                    } catch {
-                        // ignore parse errors
+                    lastLine += value;
+                    while ((match = /^(.*?)\r?\n(.*?)$/.exec(lastLine))) {
+                        const [, line, remaining] = match;
+                        lastLine = remaining;
+                        try {
+                            const data = JSON.parse(line);
+                            callback(data.type, data.object, data);
+                        } catch {
+                            // ignore parse errors
+                        }
                     }
-                });
+                    if (done) {
+                        break;
+                    }
+                }
             } else {
-                const statusText =
-                    response.statusText || STATUS_CODES[response.status] || 'Internal Server Error';
+                const statusText = response.statusText || 'Internal Server Error';
                 const error = new Error(statusText) as Error & {
                     statusCode: number | undefined;
                 };

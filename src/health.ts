@@ -1,6 +1,5 @@
 import fetch from 'node-fetch';
 import { KubeConfig } from './config.js';
-import { RequestOptions } from 'node:https';
 
 export class Health {
     public config: KubeConfig;
@@ -9,19 +8,19 @@ export class Health {
         this.config = config;
     }
 
-    public async readyz(opts: RequestOptions): Promise<boolean> {
+    public async readyz(opts: RequestInit): Promise<boolean> {
         return this.check('/readyz', opts);
     }
 
-    public async livez(opts: RequestOptions): Promise<boolean> {
+    public async livez(opts: RequestInit): Promise<boolean> {
         return this.check('/livez', opts);
     }
 
-    private async healthz(opts: RequestOptions): Promise<boolean> {
+    private async healthz(opts: RequestInit): Promise<boolean> {
         return this.check('/healthz', opts);
     }
 
-    private async check(path: string, opts: RequestOptions): Promise<boolean> {
+    private async check(path: string, opts: RequestInit): Promise<boolean> {
         const cluster = this.config.getCurrentCluster();
         if (!cluster) {
             throw new Error('No currently active cluster');
